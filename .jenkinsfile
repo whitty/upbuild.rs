@@ -1,7 +1,8 @@
-def build_os_vers = ["20.04", "22.04", "24.04", "26.04"]
-def bats_os_vers = ["24.04", "26.04"] // drop older bats tests
-def deb_os_vers = ["24.04", "26.04"]
-def wine_os_vers = ["24.04", "26.04"]
+def build_os_vers = ["24.04", "26.04"]
+// Now all supported oses, support all tests (maybe we should clean up)
+def bats_os_vers = build_os_vers;
+def deb_os_vers = build_os_vers;
+def wine_os_vers = build_os_vers;
 
 def parallel_versions = [:]
 

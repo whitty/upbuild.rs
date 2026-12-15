@@ -11,10 +11,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, ubuntu-24.04, macos-latest, windows-latest]
+        os: [ubuntu-24.04, ubuntu-latest, macos-latest, windows-latest]
         rust:
-          - 1.75.0
-          - 1.63.0
+          - 1.93.0
           - stable
     timeout-minutes: 10
     steps:
