@@ -198,12 +198,12 @@ convert_dir() {
 }
 
 display_dir() {
-  echo "\`\\\\?\\$(convert_dir "$1")'"
+  echo "\`$(convert_dir "$1")'"
 }
 
 # 'straight' ticks instead of `make' ticks
 display_straight_dir() {
-  echo "'\\\\?\\$(convert_dir "$1")'"
+  echo "'$(convert_dir "$1")'"
 }
 
 @test "${target} recurse run" {

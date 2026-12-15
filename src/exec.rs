@@ -121,7 +121,8 @@ impl Exec {
     // Show entering message
     fn show_entering(&self, working_dir: &Option<PathBuf>) {
         if let Some(ref d) = working_dir {
-            let dd = d.canonicalize(); // full path
+            // full path (if it exists), without resolving links/mounts
+            let dd = if d.exists() { logical_absolute(d).ok() } else { None };
             let dir = dd.as_ref().unwrap_or(d); // or fallback to d
             self.runner.on_enter_dir(dir);
         }
@@ -973,7 +974,7 @@ mod tests {
     #[test]
     fn recurse() {
         let file_data = include_str!("../tests/recurse.upbuild");
-        let dot_dot_path = PathBuf::from("..").canonicalize().unwrap();
+        let dot_dot_path = logical_absolute(Path::new("..")).unwrap();
         TestRun::new()
             .add_return_data(Ok(0))
             .add_return_data(Ok(0))
@@ -1030,7 +1031,7 @@ mod tests {
             .verify_default_dotenv(".upbuild.env")
             .done();
 
-        let dot_dot_path = PathBuf::from("..").canonicalize().unwrap().display().to_string();
+        let dot_dot_path = logical_absolute(Path::new("..")).unwrap().display().to_string();
         TestRun::new()
             .add_return_data(Ok(0))
             .add_return_data(Ok(0))
@@ -1062,8 +1063,8 @@ mod tests {
     #[cfg(target_family = "unix")]
     fn cd() {
         // Should show when we revert back to original dir (if it wasn't already printed)
-        let dot_dot_path = PathBuf::from("..").canonicalize().unwrap().display().to_string();
-        let dot_path = PathBuf::from(".").canonicalize().unwrap().display().to_string();
+        let dot_dot_path = logical_absolute(Path::new("..")).unwrap().display().to_string();
+        let dot_path = logical_absolute(Path::new(".")).unwrap().display().to_string();
         let file_data = include_str!("../tests/cd.upbuild");
         TestRun::new()
             .add_return_data(Ok(0))
@@ -1126,8 +1127,8 @@ mod tests {
     #[cfg(not(target_family = "unix"))]
     fn cd() {
         // Should show when we revert back to original dir (if it wasn't already printed)
-        let dot_dot_path = PathBuf::from("..").canonicalize().unwrap().display().to_string();
-        let dot_path = PathBuf::from(".").canonicalize().unwrap().display().to_string();
+        let dot_dot_path = logical_absolute(Path::new("..")).unwrap().display().to_string();
+        let dot_path = logical_absolute(Path::new(".")).unwrap().display().to_string();
         let file_data = include_str!("../tests/cd.win.upbuild");
         TestRun::new()
             .add_return_data(Ok(0))
