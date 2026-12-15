@@ -6,7 +6,16 @@
 include /usr/share/dpkg/default.mk
 include /usr/share/rustc/architecture.mk
 
+# Build-Depends control pins an 1.97 as an available alternate rust on
+# debian/ubuntu.  If it exists (on a clean builder) it was installed to
+# satisfy when the default toolchain was not high enough.
+RUST_VER := /usr/lib/rust-1.97
+ifneq ($(wildcard $(RUST_VER)/share/cargo/bin/cargo),)
+export PATH := $(RUST_VER)/bin:$(PATH)
+export CARGO=$(RUST_VER)/share/cargo/bin/cargo
+else
 export CARGO=/usr/share/cargo/bin/cargo
+endif
 export CARGO_HOME=$(shell pwd)/debian/cargo_home
 export CARGO_REGISTRY=$(shell pwd)/debian/cargo_registry
 export DEB_CARGO_CRATE=$(DEB_SOURCE)_$(DEB_VERSION_UPSTREAM)
