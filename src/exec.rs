@@ -72,6 +72,35 @@ pub trait Runner {
     fn read_local_env(&self, dotenvs: &[String]) -> Result<Vars>;
 }
 
+/// Lexically remove `.` and `..` components without touching the
+/// filesystem so symlinks/junctions are not resolved
+fn lexical_normalize(p: &Path) -> PathBuf {
+    use std::path::Component;
+    let mut out = PathBuf::new();
+    for c in p.components() {
+        match c {
+            Component::Prefix(_) | Component::RootDir => out.push(c),
+            Component::CurDir => {},
+            Component::ParentDir => {
+                if matches!(out.components().next_back(), Some(Component::Normal(_))) {
+                    out.pop();
+                } else if !out.has_root() {
+                    out.push(c); // relative path - keep leading ..
+                }
+            },
+            Component::Normal(_) => out.push(c),
+        }
+    }
+    out
+}
+
+/// Absolute path for display, based on the current directory as the
+/// user sees it.  Unlike [`Path::canonicalize`] this does not resolve
+/// symlinks, junctions or mounted volumes
+fn logical_absolute(p: &Path) -> std::io::Result<PathBuf> {
+    Ok(lexical_normalize(&std::path::absolute(p)?))
+}
+
 impl Exec {
 
     /// Create a new executor with the given Runner as environment
@@ -1227,6 +1256,32 @@ mod tests {
             println!("res={:?}", res);
             assert_eq!(res.expect("expected OK(-1)"), -1);
         }
+    }
+
+    #[test]
+    fn lexical_normalize_test() {
+        let norm = |s: &str| lexical_normalize(Path::new(s));
+
+        assert_eq!(norm("a/./b/../c"), PathBuf::from("a/c"));
+        assert_eq!(norm("./a/b/.."), PathBuf::from("a"));
+        assert_eq!(norm("../a"), PathBuf::from("../a"));
+        assert_eq!(norm("a/../../b"), PathBuf::from("../b"));
+        assert_eq!(norm("/x/.."), PathBuf::from("/"));
+        assert_eq!(norm("/.."), PathBuf::from("/"));
+        assert_eq!(norm("/x/y/../../z"), PathBuf::from("/z"));
+
+        if cfg!(windows) {
+            assert_eq!(norm("C:\\a\\..\\b"), PathBuf::from("C:\\b"));
+            assert_eq!(norm("C:\\.."), PathBuf::from("C:\\"));
+        }
+    }
+
+    #[test]
+    fn logical_absolute_test() {
+        let cwd = std::env::current_dir().unwrap();
+        assert_eq!(logical_absolute(Path::new(".")).unwrap(), cwd);
+        assert_eq!(logical_absolute(Path::new("..")).unwrap(), cwd.parent().unwrap());
+        assert_eq!(logical_absolute(Path::new("a/../b")).unwrap(), cwd.join("b"));
     }
 
     fn some_path(s: &str) -> Option<PathBuf> {
