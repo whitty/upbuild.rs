@@ -66,3 +66,123 @@ jobs:
       - name: Run CLI test (including wine/windows)
         run: bats ./tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.build-windows.outcome == 'success' }}
+
+
+  deb-deps:
+    name: deb source and build-deps
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Fix subpath checkout
+        run: |
+          git config --global \
+            url."${{ github.server_url }}/".insteadOf \
+            "$(echo '${{ github.server_url }}' | sed -E 's#(https?://[^/]+).*#\1#')/"
+
+      - uses: actions/checkout@v7
+
+      - name: Collect source and build-deps
+        run: |
+          mkdir deb-input
+          git archive --prefix=upbuild.rs/ -o deb-input/source.tar.gz HEAD
+          mk-build-deps
+          mv upbuild.rs-build-deps_*_all.deb deb-input/build-deps.deb
+
+      - uses: actions/upload-artifact@v3-node20
+        with:
+          name: deb-input
+          path: deb-input/
+          if-no-files-found: error
+
+  deb:
+    name: deb on ${{matrix.os_version}}
+    needs: deb-deps
+    runs-on: ubuntu-latest
+    container: ubuntu:${{matrix.os_version}}
+    strategy:
+      fail-fast: false
+      matrix:
+        os_version: ["24.04", "26.04"]
+    timeout-minutes: 30
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+
+      # node is only here to run download-artifact
+      - name: Install base tools
+        run: |
+          echo 'Acquire::http { Proxy "http://192.168.1.17:3142"; };' > /etc/apt/apt.conf.d/01proxy
+          apt update && apt install -y --no-install-recommends build-essential nodejs ca-certificates && apt-mark auto build-essential nodejs ca-certificates
+
+      - uses: actions/download-artifact@v3-node20
+        with:
+          name: deb-input
+          path: deb-input
+
+      - name: Install build dependencies
+        run: apt install -y --no-install-recommends ./deb-input/build-deps.deb
+
+      - name: Remove additional deps
+        run: apt autoremove -y --purge -o APT::AutoRemove::RecommendsImportant=false -o APT::AutoRemove::SuggestsImportant=false
+
+      - name: Unpack source
+        run: tar zxvf deb-input/source.tar.gz
+
+      - name: Build package
+        working-directory: upbuild.rs
+        run: dpkg-buildpackage -us -uc
+
+      - name: Install node for upload-artifact
+        run: apt install -y --no-install-recommends nodejs ca-certificates
+
+      - uses: actions/upload-artifact@v3-node20
+        with:
+          name: deb-${{matrix.os_version}}
+          path: upbuild-rs_*.deb
+          if-no-files-found: error
+
+  deb-test:
+    name: deb install on ${{matrix.os_version}}
+    needs: [deb-deps, deb]
+    runs-on: ubuntu-latest
+    container: ubuntu:${{matrix.os_version}}
+    strategy:
+      fail-fast: false
+      matrix:
+        os_version: ["24.04", "26.04"]
+    timeout-minutes: 30
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+
+      - name: Install node for download-artifact
+        run: |
+          echo 'Acquire::http { Proxy "http://192.168.1.17:3142"; };' > /etc/apt/apt.conf.d/01proxy
+          apt update && apt install -y --no-install-recommends nodejs ca-certificates && apt-mark auto nodejs ca-certificates
+
+      - uses: actions/download-artifact@v3-node20
+        with:
+          name: deb-${{matrix.os_version}}
+          path: deb
+
+      - uses: actions/download-artifact@v3-node20
+        with:
+          name: deb-input
+          path: deb-input
+
+      - name: Restore clean image
+        run: |
+          apt autoremove -y --purge -o APT::AutoRemove::RecommendsImportant=false -o APT::AutoRemove::SuggestsImportant=false
+
+      - name: Install package
+        run: apt install -y ./deb/upbuild-rs_*.deb
+
+      - name: Test installed package
+        run: |
+          tar zxf deb-input/source.tar.gz
+          apt install -y --no-install-recommends bats
+
+          rm -f upbuild.rs/tests/wine.bats # Don't run wine tests
+          env UPBUILD_OVERRIDE=/usr/bin/upbuild bats upbuild.rs/tests/
