@@ -11,5 +11,5 @@ Rules-Requires-Root: no
 Package: upbuild-rs
 Architecture: any
 Depends: ${shlibs:Depends}, ${misc:Depends}
-Description: Simple directory tree build helper - ported from ruby
- This is a test rust package example
+Description: Simple directory tree build helper
+ A command-line helper for developers who work within directory trees.
