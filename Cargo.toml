@@ -12,7 +12,7 @@ readme = "README.md"
 description = "Simple directory tree build helper - ported from ruby"
 categories = ["command-line-utilities"]
 
-exclude = [".jenkinsfile"]
+exclude = [".jenkinsfile", ".forgejo"]
 
 # fix the name of the executable
 [[bin]]

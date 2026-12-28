@@ -1,0 +1,68 @@
+name: Local CI
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: ${{matrix.rust}} on ${{matrix.os}}
+    runs-on: ${{matrix.os}}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        rust:
+          - 1.93.0
+          - stable
+    timeout-minutes: 30
+    env:
+      WINEDEBUG: "-all"
+    steps:
+      - name: Fix subpath checkout
+        run: |
+          git config --global \
+            url."${{ github.server_url }}/".insteadOf \
+            "$(echo '${{ github.server_url }}' | sed -E 's#(https?://[^/]+).*#\1#')/"
+
+      - uses: actions/checkout@v7
+
+      - name: Select toolchain
+        run: |
+          export PATH="${HOME}/.cargo/bin:${PATH}"
+          echo "PATH=${PATH}" | tee -a "$GITHUB_ENV"
+          rm -f rust-toolchain.toml
+          rustup toolchain install "${{matrix.rust}}" --no-self-update --profile minimal \
+            --component clippy --target x86_64-pc-windows-gnu
+          rustup default "${{matrix.rust}}"
+
+      - name: Build
+        id: build
+        run: cargo build
+
+      - name: Unit-test
+        run: cargo test
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+
+      - name: Analyze
+        run: cargo clippy -- --deny warnings
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+
+      - name: Build windows
+        id: build-windows
+        run: cargo build --target x86_64-pc-windows-gnu
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+
+      - name: Analyze windows
+        run: cargo clippy --target x86_64-pc-windows-gnu -- --deny warnings
+        if: ${{ !cancelled() && steps.build-windows.outcome == 'success' }}
+
+      - name: Unit-test windows
+        run: cargo test --target x86_64-pc-windows-gnu
+        env:
+          CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER: wine
+        if: ${{ !cancelled() && steps.build-windows.outcome == 'success' }}
+
+      - name: Run CLI test (including wine/windows)
+        run: bats ./tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.build-windows.outcome == 'success' }}
